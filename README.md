@@ -213,6 +213,12 @@ q_fde = enc.encode_query(query_tokens.flatten())
 
 ### Batch encoding
 
+> **`num_workers`:** `encode_*_batch(..., num_workers=N)` uses a thread pool. Threads
+> help only the Hadamard-based modes (`SRHT`, `CROSS_POLYTOPE`: ~1.8× at 4 threads in our
+> benchmark). For matmul-heavy modes (`DEFAULT_IDENTITY`, `LOW_RANK_GAUSSIAN`,
+> `CALIBRATED_EIGENBASIS`) BLAS already uses multiple cores, and extra threads were
+> *slower* (~0.7×). Leave the default (`1`) there, or scale out with multiple processes.
+
 ```python
 queries   = [np.random.randn(32,  128).astype(np.float32) for _ in range(100)]
 documents = [np.random.randn(512, 128).astype(np.float32) for _ in range(1000)]
@@ -526,8 +532,17 @@ enc = MUVERAEncoder(
 
 | Fill strategy | Cost | Quality | When to use |
 |---|---|---|---|
-| Hamming NN (default) | O(num_tokens × k × num_empty) | Geometrically precise | k ≤ 8, short docs, moderate corpus |
-| Densifying LSH | O(num_empty) — scales only with empty slots | Less precise, ~4000× faster at k=8 | k ≥ 10, large corpus, `CROSS_POLYTOPE` |
+| Hamming NN (default) | O(num_tokens × k × num_empty) | Geometrically precise | Small corpora, or when you need the paper-faithful fill |
+| Densifying LSH | O(num_empty) — scales only with empty slots | Matched Hamming on the synthetic benchmark below | **Recommended for indexing at any k ≥ 8**, large corpora, `CROSS_POLYTOPE` (automatic) |
+
+**Measured end to end** (d=128, k=8, 8 repetitions, 512-token documents, Apple M3 Max,
+single process): Hamming fill ≈ 107 docs/s, Densifying fill ≈ 182 docs/s (**~1.7×**).
+The "~4,000×" figure above is for the fill step alone; the matmul and accumulation
+still dominate once fill is cheap. On a synthetic clustered corpus (300 docs, 30 queries,
+exact Chamfer as ground truth) recall@10 was 0.85 (Hamming), 0.87 (Densifying) and 0.76
+(no fill); Pearson correlation with exact Chamfer was 0.993, 0.993 and 0.853. That is a
+synthetic check, not a substitute for validating on your own corpus. The default remains
+`densifying_fill=False` so existing indexes stay reproducible.
 
 ---
 

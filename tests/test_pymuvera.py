@@ -990,3 +990,8 @@ class TestPerformanceRefactors:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             enc.encode_document(np.ones((3, 16), dtype=np.float32))
+
+    def test_batch_rejects_bad_num_workers(self):
+        enc = MUVERAEncoder(dimension=16, num_simhash_projections=3)
+        with pytest.raises(ValueError, match="num_workers"):
+            enc.encode_documents_batch([np.ones((2, 16), dtype=np.float32)], num_workers=0)

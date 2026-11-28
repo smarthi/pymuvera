@@ -201,17 +201,24 @@ class MUVERAEncoder:
     def _map(
         fn: Callable[[np.ndarray], np.ndarray], batch: list[np.ndarray], num_workers: int
     ) -> np.ndarray:
-        if num_workers <= 1 or len(batch) < 2:
+        if num_workers < 1:
+            raise ValueError(f"num_workers must be >= 1, got {num_workers}")
+        if num_workers == 1 or len(batch) < 2:
             return np.stack([fn(x) for x in batch])
         with ThreadPoolExecutor(max_workers=num_workers) as pool:
             return np.stack(list(pool.map(fn, batch)))
 
     def encode_queries_batch(self, batch: list[np.ndarray], num_workers: int = 1) -> np.ndarray:
-        """Encode many queries. ``num_workers > 1`` uses a thread pool (NumPy releases the GIL)."""
+        """Encode many queries.
+
+        ``num_workers > 1`` uses a thread pool. It helps only ``SRHT`` and
+        ``CROSS_POLYTOPE``; for matmul-heavy modes BLAS is already multi-threaded and
+        extra threads oversubscribe the CPU (slower). Default 1.
+        """
         return self._map(self.encode_query, batch, num_workers)
 
     def encode_documents_batch(self, batch: list[np.ndarray], num_workers: int = 1) -> np.ndarray:
-        """Encode many documents. ``num_workers > 1`` uses a thread pool."""
+        """Encode many documents. See :meth:`encode_queries_batch` for ``num_workers`` guidance."""
         return self._map(self.encode_document, batch, num_workers)
 
     def __repr__(self) -> str:

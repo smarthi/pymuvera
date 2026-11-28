@@ -14,6 +14,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `densifying_fill` is vectorised and no longer emits uint64 overflow `RuntimeWarning`s (output unchanged).
 - `encode_*_batch` accept `num_workers` for thread-parallel encoding.
 - `CALIBRATED_EIGENBASIS` now rejects `projection_dimension` instead of ignoring it.
+- Documented measured `num_workers` behaviour (helps `SRHT`/`CROSS_POLYTOPE` only) and validate `num_workers >= 1`.
+- Documented Densifying fill as the recommended indexing path for k >= 8 (~1.7x end to end; default unchanged).
 - Clarified the eigenvalue-weighting comment (effective emphasis is ~λ², not ~λ).
 
 ## [0.4.2] — 2026-05-25
