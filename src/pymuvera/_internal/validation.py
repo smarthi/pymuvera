@@ -81,6 +81,11 @@ def _check_calibrated_eigenbasis(config: FDEConfig) -> None:
             "CALIBRATED_EIGENBASIS requires num_simhash_projections >= 1, "
             f"got {config.num_simhash_projections}"
         )
+    if config.projection_dimension is not None:
+        raise ValueError(
+            "projection_dimension is not supported with CALIBRATED_EIGENBASIS "
+            "(no Count Sketch pre-projection); use final_projection_dimension instead."
+        )
 
 
 def validate_config(config: FDEConfig) -> None:

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from pymuvera._internal.calibration import EigenbasisCalibration, calibrate_from_embeddings
@@ -194,11 +197,22 @@ class MUVERAEncoder:
         config = FDEConfig(**self._base_config, fill_empty_partitions=self.fill_empty_partitions)
         return generate_document_fde(token_embeddings, config, self._rep_params)
 
-    def encode_queries_batch(self, batch: list[np.ndarray]) -> np.ndarray:
-        return np.stack([self.encode_query(q) for q in batch])
+    @staticmethod
+    def _map(
+        fn: Callable[[np.ndarray], np.ndarray], batch: list[np.ndarray], num_workers: int
+    ) -> np.ndarray:
+        if num_workers <= 1 or len(batch) < 2:
+            return np.stack([fn(x) for x in batch])
+        with ThreadPoolExecutor(max_workers=num_workers) as pool:
+            return np.stack(list(pool.map(fn, batch)))
 
-    def encode_documents_batch(self, batch: list[np.ndarray]) -> np.ndarray:
-        return np.stack([self.encode_document(d) for d in batch])
+    def encode_queries_batch(self, batch: list[np.ndarray], num_workers: int = 1) -> np.ndarray:
+        """Encode many queries. ``num_workers > 1`` uses a thread pool (NumPy releases the GIL)."""
+        return self._map(self.encode_query, batch, num_workers)
+
+    def encode_documents_batch(self, batch: list[np.ndarray], num_workers: int = 1) -> np.ndarray:
+        """Encode many documents. ``num_workers > 1`` uses a thread pool."""
+        return self._map(self.encode_document, batch, num_workers)
 
     def __repr__(self) -> str:
         cfg = self._base_config

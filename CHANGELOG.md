@@ -9,6 +9,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- Bucket accumulation and Count Sketch no longer use `np.add.at` (sort + `reduceat` / `bincount` / one-hot matmul).
+- `densifying_fill` is vectorised and no longer emits uint64 overflow `RuntimeWarning`s (output unchanged).
+- `encode_*_batch` accept `num_workers` for thread-parallel encoding.
+- `CALIBRATED_EIGENBASIS` now rejects `projection_dimension` instead of ignoring it.
+- Clarified the eigenvalue-weighting comment (effective emphasis is ~λ², not ~λ).
+
 ## [0.4.2] — 2026-05-25
 
 ### Changed

@@ -6,6 +6,7 @@ import numpy as np
 
 from pymuvera._internal.params import RepParams, build_rep_params
 from pymuvera._internal.sketch import (
+    accumulate_by_partition,
     apply_cross_polytope,
     apply_srht,
     count_sketch,
@@ -81,8 +82,10 @@ def _project_and_partition(
         projected = embedding_matrix
     else:
         assert rep_params.cs_indices is not None and rep_params.cs_signs is not None
-        projected = np.zeros((num_points, projection_dim), dtype=np.float32)
-        np.add.at(projected.T, rep_params.cs_indices, (embedding_matrix * rep_params.cs_signs).T)
+        # Count Sketch as a signed one-hot (d, projection_dim) matmul.
+        scatter = np.zeros((embedding_matrix.shape[1], projection_dim), dtype=np.float32)
+        scatter[np.arange(embedding_matrix.shape[1]), rep_params.cs_indices] = rep_params.cs_signs
+        projected = embedding_matrix @ scatter
 
     if rep_params.cp_d_signs is not None:
         # Cross-Polytope: full rotation + argmax
@@ -232,7 +235,7 @@ def generate_query_fde(
         rep_slice = out[rep_offset : rep_offset + num_partitions * projection_dim].reshape(
             num_partitions, projection_dim
         )
-        np.add.at(rep_slice, partition_indices, projected)
+        accumulate_by_partition(rep_slice, partition_indices, projected)
 
     return _maybe_count_sketch(out, config)
 
@@ -285,7 +288,7 @@ def generate_document_fde(
         rep_slice = out[rep_offset : rep_offset + num_partitions * projection_dim].reshape(
             num_partitions, projection_dim
         )
-        np.add.at(rep_slice, partition_indices, projected)
+        accumulate_by_partition(rep_slice, partition_indices, projected)
         _normalize_and_fill_rep(
             rep_slice,
             partition_indices,
