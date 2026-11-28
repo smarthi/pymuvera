@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -197,7 +198,9 @@ class MUVERAEncoder:
         return generate_document_fde(token_embeddings, config, self._rep_params)
 
     @staticmethod
-    def _map(fn, batch: list[np.ndarray], num_workers: int) -> np.ndarray:
+    def _map(
+        fn: Callable[[np.ndarray], np.ndarray], batch: list[np.ndarray], num_workers: int
+    ) -> np.ndarray:
         if num_workers <= 1 or len(batch) < 2:
             return np.stack([fn(x) for x in batch])
         with ThreadPoolExecutor(max_workers=num_workers) as pool:
