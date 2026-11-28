@@ -955,3 +955,38 @@ class TestDensifyingFill:
         # All previously-empty slots should now be non-zero
         for p in empty_pidxs:
             assert np.linalg.norm(rep_slice[p]) > 0
+
+
+class TestPerformanceRefactors:
+    def test_accumulate_matches_add_at(self):
+        from pymuvera._internal.sketch import accumulate_by_partition
+
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((50, 8)).astype(np.float32)
+        idx = rng.integers(0, 16, size=50).astype(np.int32)
+        expected = np.zeros((16, 8), dtype=np.float32)
+        np.add.at(expected, idx, x)
+        got = np.zeros((16, 8), dtype=np.float32)
+        accumulate_by_partition(got, idx, x)
+        np.testing.assert_allclose(got, expected, rtol=1e-5, atol=1e-5)
+
+    def test_batch_parallel_matches_serial(self):
+        enc = MUVERAEncoder(dimension=16, num_simhash_projections=3, seed=1)
+        rng = np.random.default_rng(1)
+        docs = [rng.standard_normal((10, 16)).astype(np.float32) for _ in range(5)]
+        np.testing.assert_array_equal(
+            enc.encode_documents_batch(docs), enc.encode_documents_batch(docs, num_workers=3)
+        )
+
+    def test_densifying_no_overflow_warning(self):
+        import warnings
+
+        enc = MUVERAEncoder(
+            dimension=16,
+            num_simhash_projections=6,
+            densifying_fill=True,
+            fill_empty_partitions=True,
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            enc.encode_document(np.ones((3, 16), dtype=np.float32))

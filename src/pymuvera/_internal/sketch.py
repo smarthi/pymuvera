@@ -129,6 +129,26 @@ def apply_cross_polytope(projected: np.ndarray, d_signs: np.ndarray, padded_dim:
     return (2 * j + s).astype(np.int32)
 
 
+# ── Partition accumulation ───────────────────────────────────────────────
+
+
+def accumulate_by_partition(
+    rep_slice: np.ndarray, partition_indices: np.ndarray, projected: np.ndarray
+) -> None:
+    """In-place ``rep_slice[p] += sum(projected[partition_indices == p])``.
+
+    Equivalent to ``np.add.at`` but sorts once and uses ``reduceat``, which is
+    much faster than the unbuffered ``add.at`` path.
+    """
+    if projected.shape[0] == 0:
+        return
+    order = np.argsort(partition_indices, kind="stable")
+    sorted_idx = partition_indices[order]
+    starts = np.flatnonzero(np.r_[True, sorted_idx[1:] != sorted_idx[:-1]])
+    sums = np.add.reduceat(projected[order], starts, axis=0)
+    rep_slice[sorted_idx[starts]] += sums
+
+
 # ── SimHash partition assignment (Gray-coded) ─────────────────────────────
 
 
@@ -157,14 +177,10 @@ def densifying_fill(
     n = projected.shape[0]
     if n == 0 or len(empty_pidxs) == 0:
         return
-    seed_u64 = np.uint64(seed)
-    for p in empty_pidxs:
-        h = np.uint64(int(p)) ^ seed_u64
-        h = (h + np.uint64(0x9E3779B97F4A7C15)) & _UINT64_MASK
-        h = ((h ^ (h >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)) & _UINT64_MASK
-        h = ((h ^ (h >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)) & _UINT64_MASK
-        h = h ^ (h >> np.uint64(31))
-        rep_slice[int(p)] = projected[int(h % np.uint64(n))]
+    # Array ops wrap modulo 2**64 silently (no scalar-overflow RuntimeWarning).
+    hashed = _splitmix64(empty_pidxs.astype(np.uint64) ^ np.uint64(seed))
+    sources = (hashed % np.uint64(n)).astype(np.intp)
+    rep_slice[empty_pidxs] = projected[sources]
 
 
 # ── Calibrated eigenbasis SimHash ────────────────────────────────────────
@@ -209,9 +225,10 @@ def calibrated_eigenbasis_simhash_matrix(
     rng = np.random.default_rng(seed)
     W = rng.standard_normal((d, num_projections)).astype(np.float32)
     if use_eigenvalue_weighting:
-        # Row i scaled by sqrt(lambda_i): contribution of coord i to sign(z@W)
-        # has std proportional to lambda_i, concentrating bucket assignment on
-        # high-variance eigenbasis directions.
+        # Row i scaled by sqrt(lambda_i). Eigenbasis coordinate i already has
+        # variance lambda_i, so the projection z @ W has variance ~ sum_i
+        # lambda_i^2: bucket assignment is dominated by high-variance
+        # directions more strongly than plain whitening-free SimHash would.
         scale = np.sqrt(np.maximum(eigenvalues, 0.0)).astype(np.float32)
         W *= scale[:, np.newaxis]
     return W
@@ -242,5 +259,7 @@ def count_sketch(input_vector: np.ndarray, final_dimension: int, seed: int) -> n
             np.float32(1.0),
             np.float32(-1.0),
         ).astype(np.float32)
-        np.add.at(out, indices, signs * input_vector[start:stop])
+        out += np.bincount(
+            indices, weights=signs * input_vector[start:stop], minlength=final_dimension
+        ).astype(np.float32)
     return out
